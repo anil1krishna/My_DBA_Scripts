@@ -1,0 +1,43 @@
+SELECT 
+    CASE database_id 
+        WHEN 32767 THEN 'ResourceDb' 
+        ELSE DB_NAME(database_id) 
+    END AS database_name, 
+    COUNT(*) * 8 / 1024 AS mb_used
+FROM 
+    sys.dm_os_buffer_descriptors
+GROUP BY 
+    database_id, DB_NAME(database_id)
+ORDER BY 
+    mb_used DESC;
+
+
+View Buffer Usage by Table/Index within a Database 
+To get more granular data on which specific tables or indexes are in the cache, you can join sys.dm_os_buffer_descriptors with other system catalog views (sys.allocation_units, sys.partitions, sys.tables). You must run this query in the specific database you want to inspect. 
+
+SELECT 
+    COUNT(1) * 8 / 1024 AS megabytes_in_cache,
+    o.name AS table_name,
+    i.name AS index_name,
+    i.index_id
+FROM 
+    sys.dm_os_buffer_descriptors AS bd
+INNER JOIN 
+    sys.allocation_units AS au 
+    ON au.allocation_unit_id = bd.allocation_unit_id
+INNER JOIN 
+    sys.partitions AS p 
+    ON p.hobt_id = au.container_id
+INNER JOIN 
+    sys.objects AS o 
+    ON o.object_id = p.object_id
+INNER JOIN 
+    sys.indexes AS i 
+    ON i.object_id = p.object_id AND i.index_id = p.index_id
+WHERE 
+    bd.database_id = DB_ID() -- Filters for the current database
+    AND o.is_system = 0 -- Excludes system objects
+GROUP BY 
+    o.name, i.name, i.index_id
+ORDER BY 
+    megabytes_in_cache DESC;
